@@ -1,6 +1,17 @@
 import re
 from bs4 import BeautifulSoup
 from sl_index import obter_pagina
+import json
+from pathlib import Path
+
+
+cache_standards = Path("standards_cache.json")
+
+
+def para_numero(texto):
+    if "<" in texto:
+        return 0.0
+    return float(re.sub(r",", "", texto))
 
 
 def encontrar_tabela(soup, genero):
@@ -18,12 +29,12 @@ def encontrar_tabela(soup, genero):
                     for linha in linhas[1:]:
                         celulas = linha.find_all("td")
                         lista.append({
-                            "bodyweight_lb": float(celulas[0].text),
-                            "Beginner": float(celulas[1].text),
-                            "Novice": float(celulas[2].text),
-                            "Intermediate": float(celulas[3].text),
-                            "Advanced": float(celulas[4].text),
-                            "Elite": float(celulas[5].text)
+                            "bodyweight_lb": para_numero(celulas[0].text),
+                            "Beginner": para_numero(celulas[1].text),
+                            "Novice": para_numero(celulas[2].text),
+                            "Intermediate": para_numero(celulas[3].text),
+                            "Advanced": para_numero(celulas[4].text),
+                            "Elite": para_numero(celulas[5].text)
                         })
                     return lista
     return None
@@ -40,16 +51,28 @@ def encontrar_related(soup, slug):
     return lista
 
 
-def scrape_exercicio(slug):
+def scrape_exercise(slug):
+    cache = {}
+    if cache_standards.exists():
+        with cache_standards.open(encoding="utf-8") as file:
+            cache = json.load(file)
+    if slug in cache:
+        return cache[slug]
     url = f"https://strengthlevel.com/strength-standards/{slug}/lb"
     html = obter_pagina(url)
     soup = BeautifulSoup(html, "lxml")
-    dict = {
-        "name": re.sub(r"-", " ", slug),
+    titulo = soup.find("h1").text.strip()
+    nome = re.sub(r" Standards.*", "", titulo)
+    exercicio = {
+        "name": nome,
         "slug":slug,
         "standards_male": encontrar_tabela(soup, "Male"),
         "standards_female": encontrar_tabela(soup, "Female"),
         "records": {},
         "related": encontrar_related(soup, slug)
         }
-    return dict
+    if exercicio["standards_male"] is not None and exercicio["standards_female"] is not None:
+        cache[slug] = exercicio
+        with cache_standards.open("w", encoding="utf-8") as file:
+            json.dump(cache, file, ensure_ascii=False, indent=2)
+    return exercicio
