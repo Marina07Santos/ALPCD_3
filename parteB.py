@@ -1,3 +1,4 @@
+import re
 from bs4 import BeautifulSoup
 from sl_index import obter_pagina
 
