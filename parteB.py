@@ -1,0 +1,54 @@
+from bs4 import BeautifulSoup
+from sl_index import obter_pagina
+
+
+def encontrar_tabela(soup, genero):
+    lista = []
+    caixas = soup.find_all(class_ = "section-box")
+    for caixa in caixas:
+        titulo = caixa.find("h2")
+        if titulo is None or genero not in titulo.text:
+            continue
+        else:
+            for tabela in caixa.find_all("table"):
+                primeira = tabela.find("th").text.strip()
+                if primeira.startswith(("BW", "Bodyweight")):
+                    linhas = tabela.find_all("tr")
+                    for linha in linhas[1:]:
+                        celulas = linha.find_all("td")
+                        lista.append({
+                            "bodyweight_lb": float(celulas[0].text),
+                            "Beginner": float(celulas[1].text),
+                            "Novice": float(celulas[2].text),
+                            "Intermediate": float(celulas[3].text),
+                            "Advanced": float(celulas[4].text),
+                            "Elite": float(celulas[5].text)
+                        })
+                    return lista
+    return None
+
+
+def encontrar_related(soup, slug):
+    lista = []
+    for link in soup.find_all("a"):
+        href = link.get("href", "")
+        if "/strength-standards/" in href:
+            info = re.sub(r"/strength-standards/", "", href)
+            if info != slug and "/" not in info and info not in lista:
+                lista.append(info)
+    return lista
+
+
+def scrape_exercicio(slug):
+    url = f"https://strengthlevel.com/strength-standards/{slug}/lb"
+    html = obter_pagina(url)
+    soup = BeautifulSoup(html, "lxml")
+    dict = {
+        "name": re.sub(r"-", " ", slug),
+        "slug":slug,
+        "standards_male": encontrar_tabela(soup, "Male"),
+        "standards_female": encontrar_tabela(soup, "Female"),
+        "records": {},
+        "related": encontrar_related(soup, slug)
+        }
+    return dict
