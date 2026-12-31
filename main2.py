@@ -55,12 +55,14 @@ cache_standards = Path("standards_cache.json")
 
 
 def para_numero(texto):
+    """Converte o texto de uma celula em numero ('< 1' passa a 0)."""
     if "<" in texto:
         return 0.0
     return float(re.sub(r",", "", texto))
 
 
 def encontrar_tabela(soup, genero):
+    """Devolve a tabela por peso corporal de um genero (Male ou Female), ou None."""
     lista = []
     caixas = soup.find_all(class_ = "section-box")
     for caixa in caixas:
@@ -87,17 +89,19 @@ def encontrar_tabela(soup, genero):
 
 
 def encontrar_related(soup, slug):
+    """Devolve os slugs dos exercicios relacionados."""
     lista = []
     for link in soup.find_all("a"):
         href = link.get("href", "")
         if "/strength-standards/" in href:
-            info = re.sub(r"/strength-standards/", "", href)
+            info = href.split("/strength-standards/")[-1]
             if info != slug and "/" not in info and info not in lista:
                 lista.append(info)
     return lista
 
 
 def scrape_exercise(slug):
+    """Devolve os strength standards de um exercicio, dado o seu slug."""
     cache = {}
     if cache_standards.exists():
         with cache_standards.open(encoding="utf-8") as file:
@@ -114,7 +118,7 @@ def scrape_exercise(slug):
         "slug":slug,
         "standards_male": encontrar_tabela(soup, "Male"),
         "standards_female": encontrar_tabela(soup, "Female"),
-        "records": {},
+        "records": {},  # o site nao publica recordes nas paginas de exercicio
         "related": encontrar_related(soup, slug)
         }
     if exercicio["standards_male"] is not None and exercicio["standards_female"] is not None:
@@ -154,7 +158,9 @@ def get_palavras(name, equipment):
     nome = re.sub(r"  +", " ", nome)              # tirar espaços a mais
     nome = re.sub(r" with | on ", " ", nome)
     nome = re.sub(r"biceps curl", "curl", nome)   # sinónimos
-
+    nome = re.sub(r"benchpress", "bench press", nome)
+    nome = re.sub(r"sz bar", "ez bar", nome)      # a wger chama SZ-bar a EZ bar
+   
     res = re.split(" ", nome.strip())
     for i, item in enumerate(res):
         res[i] = re.sub(r"s$", "", item)          # tirar o plural
@@ -163,6 +169,7 @@ def get_palavras(name, equipment):
     equip = ";".join(equipment).lower()
     equip = re.sub(r"pull-up bar", "bodyweight", equip)
     equip = re.sub(r"cable machine", "cable", equip)
+    equip = re.sub(r"sz-bar", "barbell", equip)   # o site poe a EZ bar em Barbell
     for palavra in ["barbell", "dumbbell", "cable", "machine", "bodyweight"]:
         if re.search(palavra, equip) and palavra not in res:
             res.append(palavra)
@@ -185,6 +192,49 @@ def get_strengthlevel(ex, index):
     return None
 
 
+def get_coverage(ex, index):
+    """Marca o exercicio com o coverage e, se existir no site, com o slug."""
+    resultado = ex.copy()
+    slug = get_strengthlevel(ex, index)
+    if slug is None:
+        resultado["coverage"] = False
+    else:
+        resultado["coverage"] = True
+        resultado["strengthlevel_slug"] = slug
+    return resultado
+
+
+def enrich_exercise(ex, index, standards_cache):
+    """Enriquece um exercicio da wger com os dados do StrengthLevel."""
+    resultado = get_coverage(ex, index)
+
+    if resultado["coverage"]:
+        slug = resultado["strengthlevel_slug"]
+        # ir buscar a tabela, se ainda nao estiver na cache
+        if slug not in standards_cache:
+            standards_cache[slug] = scrape_exercise(slug)
+        resultado["standards_male"] = standards_cache[slug]["standards_male"]
+        resultado["standards_female"] = standards_cache[slug]["standards_female"]
+    return resultado
+
+
+def get_nivel(resultado, index):
+    """Devolve o nivel do atleta de referencia, ou None se nao der para calcular."""
+    if not resultado["coverage"] or resultado["standards_male"] is None:
+        return None
+    # peso corporal: a tabela esta em repeticoes, nao em lb
+    for item in index:
+        if item["slug"] == resultado["strengthlevel_slug"] and item["equipment"] == "Bodyweight":
+            return None
+    return nivel_atleta(resultado["standards_male"], PESO_REF, CARGA_REF)
+
+
 if __name__ == "__main__":
     index = scrape_index()
     standards_cache = {}
+    treino = get_treino("biceps, chest, legs", "any", 3)
+
+    for musculo in treino:
+        for ex in treino[musculo]:
+            resultado = enrich_exercise(ex, index, standards_cache)
+            print(resultado["name"], "| coverage:", resultado["coverage"], "| nivel:", get_nivel(resultado, index))
