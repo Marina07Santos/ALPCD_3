@@ -218,7 +218,7 @@ def enrich_exercise(ex, index, standards_cache):
     return resultado
 
 
-def get_nivel(resultado, index):
+def get_nivel(resultado, index, peso_corporal=PESO_REF, carga=CARGA_REF):
     """Devolve o nivel do atleta de referencia, ou None se nao der para calcular."""
     if not resultado["coverage"] or resultado["standards_male"] is None:
         return None
@@ -226,7 +226,7 @@ def get_nivel(resultado, index):
     for item in index:
         if item["slug"] == resultado["strengthlevel_slug"] and item["equipment"] == "Bodyweight":
             return None
-    return nivel_atleta(resultado["standards_male"], PESO_REF, CARGA_REF)
+    return nivel_atleta(resultado["standards_male"], peso_corporal, carga)
 
 
 if __name__ == "__main__":
