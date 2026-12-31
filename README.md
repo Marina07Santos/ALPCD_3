@@ -2,6 +2,8 @@
 
 CLI em Python desenvolvida com `typer` e `requests` para consultar exercícios da API pública **wger** (`https://wger.de/api/v2/`), classificar o esforço e gerar planos de treino. Os exercícios são guardados em cache.json quando são descarregados todos com sucesso, e a cache só é usada se os parâmetros do pedido forem os mesmos. Para forçar uma nova consulta à API, basta remover o ficheiro `cache.json`. Os pedidos HTTP à API incluem o cabeçalho `User-Agent` identificado por `grupo3`.
 
+No TP2, o programa passa também a extrair dados do site **strengthlevel.com** (`https://strengthlevel.com/strength-standards`) por web scraping, com `beautifulsoup4` e `re`, e a ligá-los aos exercícios da wger. Os pedidos ao site usam o mesmo `User-Agent`, verificam os erros HTTP com `raise_for_status()` e fazem uma pausa de 1 segundo. O índice fica guardado em `index.json` e os standards em `standards_cache.json`; para voltar a consultar o site, basta remover esses ficheiros.
+
 
 
 ## Grupo
@@ -17,8 +19,9 @@ CLI em Python desenvolvida com `typer` e `requests` para consultar exercícios d
 | Ficheiro | Conteúdo |
 |----------|----------|
 | main.py | Lógica: pedidos à API, cache, filtros, classificação e contagens |
+| main2.py | TP2: scraping do strengthlevel.com e ligação aos exercícios da wger |
 | fitcli.py | Interface: comandos do typer, validação dos argumentos e saída em JSON/CSV |
-| requirements.txt | Bibliotecas externas (requests, typer) |
+| requirements.txt | Bibliotecas externas (requests, typer, beautifulsoup4, lxml) |
 | partes_individuais/ | Versões de cada elemento do grupo antes de juntarmos tudo no main.py (o programa não as usa) |
 
 
@@ -574,4 +577,108 @@ python fitcli.py workout chest,shoulders isolated 3 --csv treino.csv
 ```
 ```text
 Ficheiro exportado: treino.csv (6 registos)
+```
+
+
+
+## Comando sl-index
+Lista os exercícios disponíveis no strengthlevel.com, com o slug, o nome e o equipamento (Barbell, Bodyweight, Dumbbell, Machine ou Cable). São 64 exercícios no total.
+
+### Exemplo do sl-index
+```bash
+python fitcli.py sl-index
+```
+Resultado (só os dois primeiros exercícios):
+```json
+[
+  {
+    "slug": "bench-press",
+    "name": "Bench Press",
+    "equipment": "Barbell"
+  },
+  {
+    "slug": "squat",
+    "name": "Squat",
+    "equipment": "Barbell"
+  }
+]
+```
+
+
+
+## Comando sl-exercise
+Mostra os strength standards de um exercício, dado o seu slug: as tabelas masculina e feminina, com a carga em libras de cada nível (Beginner, Novice, Intermediate, Advanced e Elite) por peso corporal, e os exercícios relacionados. O campo `records` fica vazio porque o site não publica recordes nas páginas de exercício. Nos exercícios de peso corporal (por exemplo, pull-ups), os valores são repetições e não libras.
+
+### Exemplos do sl-exercise
+#### Exemplo 1
+```bash
+python fitcli.py sl-exercise bench-press
+```
+Resultado (só a primeira linha de cada tabela e os três primeiros relacionados):
+```json
+{
+  "name": "Bench Press",
+  "slug": "bench-press",
+  "standards_male": [
+    {
+      "bodyweight_lb": 110.0,
+      "Beginner": 60.0,
+      "Novice": 90.0,
+      "Intermediate": 128.0,
+      "Advanced": 172.0,
+      "Elite": 221.0
+    }
+  ],
+  "standards_female": [
+    {
+      "bodyweight_lb": 90.0,
+      "Beginner": 23.0,
+      "Novice": 44.0,
+      "Intermediate": 73.0,
+      "Advanced": 110.0,
+      "Elite": 152.0
+    }
+  ],
+  "records": {},
+  "related": [
+    "squat",
+    "deadlift",
+    "shoulder-press"
+  ]
+}
+```
+
+
+#### Exemplo 2
+```bash
+python fitcli.py sl-exercise nao-existe
+```
+```text
+O exercicio nao existe: nao-existe
+```
+
+
+
+## Treino enriquecido (main2.py)
+Gera um treino com a API wger e junta a cada exercício os dados do strengthlevel.com, com a função `enrich_exercise`. O exercício correspondente é encontrado por esta ordem:
+1. *limpeza do nome* – minúsculas, sem símbolos nem plurais, e com sinónimos uniformizados (por exemplo, "Biceps Curls With Barbell" passa a "curl barbell")
+2. *equipamento* – é acrescentado às palavras do nome, se ainda não estiver lá
+3. *comparação* – só são o mesmo exercício se todas as palavras coincidirem
+
+O campo `coverage` fica `True` se o exercício existir no strengthlevel.com e `False` se não existir. Para cada exercício é apresentado o nível de um atleta de referência: um homem de 180 lb que levanta 180 lb (constantes `PESO_REF` e `CARGA_REF`). O nível é `None` quando não há correspondência ou quando o exercício é de peso corporal.
+
+### Exemplo do treino enriquecido
+```bash
+python main2.py
+```
+```text
+Biceps Curls With Barbell | coverage: True | nivel: Elite
+Biceps Curls With Dumbbell | coverage: True | nivel: Elite
+Biceps Curls With SZ-bar | coverage: True | nivel: Elite
+Bear Walk 2 | coverage: False | nivel: None
+Bench Press | coverage: True | nivel: Novice
+Benchpress Dumbbells | coverage: True | nivel: Elite
+Seated Hip Adduction | coverage: False | nivel: None
+Barbell Hack Squats | coverage: False | nivel: None
+Barbell Lunges Standing | coverage: False | nivel: None
 ```
