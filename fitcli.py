@@ -1,8 +1,10 @@
 import json
+import requests
 import typer
 from main import top_exercicios, contar_equipamento, get_tipo_por_id, get_treino, search_exercicios, exportar_para_csv
+from main2 import scrape_index, scrape_exercise
 
-app = typer.Typer(help="CLI para consultar exercicios da API wger")
+app = typer.Typer(help="CLI para consultar exercicios da API wger e do strengthlevel.com")
 # termina com erro se o termo for curto demais (ex: "a" apanha quase tudo)
 def validar_termo(termo):
     if len(termo.strip()) < 3:
@@ -105,6 +107,28 @@ def workout(
             raise typer.Exit(1)
         exportar_para_csv(linhas, csv)
         print(f"Ficheiro exportado: {csv} ({len(linhas)} registos)")
+
+# TP2 a) indice do strengthlevel.com
+@app.command("sl-index")
+def sl_index_cmd():
+    """Lista os exercicios do strengthlevel.com."""
+    mostrar_json(scrape_index())
+
+
+# TP2 b) standards de um exercicio do strengthlevel.com
+@app.command("sl-exercise")
+def sl_exercise_cmd(slug: str):
+    """Mostra os strength standards de um exercicio (ex: bench-press)."""
+    try:
+        exercicio = scrape_exercise(slug)
+    except requests.exceptions.RequestException as erro:
+        print("Erro ao obter o exercicio:", slug, "-", erro)
+        raise typer.Exit(1)
+    # se o slug nao existir, o site devolve a pagina principal, sem tabelas
+    if exercicio["standards_male"] is None and exercicio["standards_female"] is None:
+        print("O exercicio nao existe:", slug)
+        raise typer.Exit(1)
+    mostrar_json(exercicio)
 
 
 if __name__ == "__main__":
